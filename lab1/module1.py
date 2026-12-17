@@ -21,7 +21,7 @@ class _TextInputDialog:
         self._window.title("Робота1 - Введення тексту")
         self._window.geometry("360x150")
         self._window.resizable(False, False)
-        self._window.transient(parent)
+        self._window.transient(parent) #type: ignore
 
         self._build_ui()
 
