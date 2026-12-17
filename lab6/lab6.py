@@ -288,7 +288,7 @@ class Lab6Application:
     def _send_to_object2(self, hwnd_obj2):
         self.bridge.arrange_window(hwnd_obj2, *self._compute_screen_regions()[1])
         p = self.pending_params
-        payload = struct.pack("<5i", p["nPoint"], p["xMin"], p["xMax"], p["yMin"], p["yMax"])
+        payload = struct.pack("<5i", p["nPoint"], p["xMin"], p["xMax"], p["yMin"], p["yMax"]) #type: ignore
         self._set_state(Lab6State.WAITING_OBJECT2)
         self._log("Надсилання WM_COPYDATA з параметрами до Object2.")
         if not self.bridge.send_copydata(hwnd_obj2, self.hwnd_lab6, IpcConfig.COPYDATA_PARAMS_ID, payload):
