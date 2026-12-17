@@ -21,7 +21,7 @@ class _NumberScrollDialog:
         self._window.title("Робота2 - Вибір числа (1..100)")
         self._window.geometry("380x175")
         self._window.resizable(False, False)
-        self._window.transient(parent)
+        self._window.transient(parent) #type: ignore
 
         self._build_ui()
 
