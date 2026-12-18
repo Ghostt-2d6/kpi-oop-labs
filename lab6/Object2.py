@@ -1,3 +1,4 @@
+from collections import deque
 import ctypes
 from enum import Enum
 import random
@@ -42,6 +43,7 @@ class Object2Application:
         self.old_wndproc = None
         self.wndproc_ref = None
         self._closing = False
+        self._ipc_queue = deque()
         self.points = []
         self.state_var = tk.StringVar(value=self.state.value)
         self.info_var = tk.StringVar(value="Кількість точок: 0")
@@ -49,6 +51,7 @@ class Object2Application:
         self._install_message_hook()
         self.root.title(IpcConfig.OBJECT2_TITLE)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.after(25, self._drain_ipc_queue)
 
     def _build_ui(self):
         box = ttk.Frame(self.root, padding=10)
@@ -80,13 +83,26 @@ class Object2Application:
             cds = ctypes.cast(lparam, ctypes.POINTER(CopyDataStruct)).contents
             if cds.dwData == IpcConfig.COPYDATA_PARAMS_ID and cds.cbData == 20 and cds.lpData:
                 params = struct.unpack("<5i", ctypes.string_at(cds.lpData, cds.cbData))
-                self.root.after(10, lambda s=int(wparam), p=params: self._process_params(s, p))
+                self._ipc_queue.append(("copydata", int(wparam), params))
                 return 1
             return 0
         if msg == IpcConfig.WM_CLOSE:
-            self.root.after(0, self._on_close)
+            self._ipc_queue.append(("close", 0, None))
             return 0
         return self.bridge.call_default_proc(self.old_wndproc, hwnd, msg, wparam, lparam)
+
+    def _drain_ipc_queue(self):
+        if self._closing:
+            return
+        while self._ipc_queue:
+            event, sender_hwnd, params = self._ipc_queue.popleft()
+            if event == "copydata":
+                self._process_params(sender_hwnd, params)
+            elif event == "close":
+                self._on_close()
+                return
+        if not self._closing:
+            self.root.after(25, self._drain_ipc_queue)
 
     def _set_state(self, new_state):
         self.state = new_state

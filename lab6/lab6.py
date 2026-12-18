@@ -1,3 +1,4 @@
+from collections import deque
 from datetime import datetime
 from enum import Enum
 import os
@@ -140,6 +141,7 @@ class Lab6Application:
         self.wndproc_ref = None
         self.wait_ms = 0
         self._closing = False
+        self._ipc_queue = deque()
         self.state_var = tk.StringVar(value=self.state.value)
         self.params_var = tk.StringVar(value="Параметри ще не задані")
         self._configure_layout()
@@ -148,6 +150,7 @@ class Lab6Application:
         self._install_message_hook()
         self.root.title(IpcConfig.LAB6_TITLE)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.after(25, self._drain_ipc_queue)
         self._log("Програму Lab6 запущено. Оберіть «Робота -> Задати параметри...».")
 
     def _compute_screen_regions(self):
@@ -212,15 +215,29 @@ class Lab6Application:
 
     def _wnd_proc(self, hwnd, msg, wparam, lparam):
         if msg == IpcConfig.WM_OBJ2_READY:
-            self.root.after(10, lambda c=int(lparam): self._on_object2_ready(c))
+            self._ipc_queue.append(("obj2_ready", int(lparam)))
             return 1
         if msg == IpcConfig.WM_OBJ3_READY:
-            self.root.after(10, lambda c=int(lparam): self._on_object3_ready(c))
+            self._ipc_queue.append(("obj3_ready", int(lparam)))
             return 1
         if msg == IpcConfig.WM_OBJ_ERROR:
-            self.root.after(10, lambda code=int(lparam): self._on_child_error(code))
+            self._ipc_queue.append(("obj_error", int(lparam)))
             return 1
         return self.bridge.call_default_proc(self.old_wndproc, hwnd, msg, wparam, lparam)
+
+    def _drain_ipc_queue(self):
+        if self._closing:
+            return
+        while self._ipc_queue:
+            event, value = self._ipc_queue.popleft()
+            if event == "obj2_ready":
+                self._on_object2_ready(value)
+            elif event == "obj3_ready":
+                self._on_object3_ready(value)
+            elif event == "obj_error":
+                self._on_child_error(value)
+        if not self._closing:
+            self.root.after(25, self._drain_ipc_queue)
 
     def _set_state(self, new_state):
         self.state = new_state

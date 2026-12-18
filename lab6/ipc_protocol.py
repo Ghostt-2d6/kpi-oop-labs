@@ -138,7 +138,7 @@ class Win32Clipboard:
             func.restype = res
 
     def _open_with_retry(self):
-        for _ in range(15):
+        for _ in range(30):
             if self.user32.OpenClipboard(None):
                 return True
             time.sleep(0.02)
@@ -169,11 +169,11 @@ class Win32Clipboard:
             self.user32.CloseClipboard()
 
     def read_text(self):
-        if not self.user32.IsClipboardFormatAvailable(IpcConfig.CF_UNICODETEXT):
-            return None
         if not self._open_with_retry():
             return None
         try:
+            if not self.user32.IsClipboardFormatAvailable(IpcConfig.CF_UNICODETEXT):
+                return None
             h_data = self.user32.GetClipboardData(IpcConfig.CF_UNICODETEXT)
             if not h_data:
                 return None

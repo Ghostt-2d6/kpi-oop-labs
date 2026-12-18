@@ -1,3 +1,4 @@
+from collections import deque
 from enum import Enum
 import math
 import tkinter as tk
@@ -156,12 +157,14 @@ class Object3Application:
         self.old_wndproc = None
         self.wndproc_ref = None
         self._closing = False
+        self._ipc_queue = deque()
         self.state_var = tk.StringVar(value=self.state.value)
         self.info_var = tk.StringVar(value="Точок на графіку: 0")
         self._build_ui()
         self._install_message_hook()
         self.root.title(IpcConfig.OBJECT3_TITLE)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.after(25, self._drain_ipc_queue)
 
     def _build_ui(self):
         box = ttk.Frame(self.root, padding=10)
@@ -182,12 +185,25 @@ class Object3Application:
 
     def _wnd_proc(self, hwnd, msg, wparam, lparam):
         if msg == IpcConfig.WM_OBJ3_DRAW:
-            self.root.after(10, lambda s=int(wparam): self._process_clipboard(s))
+            self._ipc_queue.append(("draw", int(wparam)))
             return 1
         if msg == IpcConfig.WM_CLOSE:
-            self.root.after(0, self._on_close)
+            self._ipc_queue.append(("close", 0))
             return 0
         return self.bridge.call_default_proc(self.old_wndproc, hwnd, msg, wparam, lparam)
+
+    def _drain_ipc_queue(self):
+        if self._closing:
+            return
+        while self._ipc_queue:
+            event, sender_hwnd = self._ipc_queue.popleft()
+            if event == "draw":
+                self._process_clipboard(sender_hwnd)
+            elif event == "close":
+                self._on_close()
+                return
+        if not self._closing:
+            self.root.after(25, self._drain_ipc_queue)
 
     def _set_state(self, new_state):
         self.state = new_state
