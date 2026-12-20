@@ -31,6 +31,107 @@ class ToolTip:
             self.tip_window = None
 
 
+class IconDrawer:
+    """Динамічно створює растрові іконки tk.PhotoImage без зовнішніх файлів."""
+
+    def __init__(self, master, width=20, height=20):
+        self.master = master
+        self.width = width
+        self.height = height
+
+    def _new_image(self):
+        return tk.PhotoImage(master=self.master, width=self.width, height=self.height)
+
+    def _put_pixel(self, img, x, y, color):
+        if 0 <= x < self.width and 0 <= y < self.height:
+            img.put(color, (x, y))
+
+    def _draw_line(self, img, x0, y0, x1, y1, color, thickness=1):
+        dx = abs(x1 - x0)
+        dy = -abs(y1 - y0)
+        sx = 1 if x0 < x1 else -1
+        sy = 1 if y0 < y1 else -1
+        err = dx + dy
+        x, y = x0, y0
+        while True:
+            for ox in range(thickness):
+                for oy in range(thickness):
+                    self._put_pixel(img, x + ox, y + oy, color)
+            if x == x1 and y == y1:
+                break
+            e2 = 2 * err
+            if e2 >= dy:
+                err += dy
+                x += sx
+            if e2 <= dx:
+                err += dx
+                y += sy
+
+    def _draw_rect(self, img, x1, y1, x2, y2, outline, fill=None):
+        if fill is not None:
+            for y in range(y1 + 1, y2):
+                for x in range(x1 + 1, x2):
+                    self._put_pixel(img, x, y, fill)
+        for x in range(x1, x2 + 1):
+            self._put_pixel(img, x, y1, outline)
+            self._put_pixel(img, x, y2, outline)
+        for y in range(y1, y2 + 1):
+            self._put_pixel(img, x1, y, outline)
+            self._put_pixel(img, x2, y, outline)
+
+    def _draw_ellipse(self, img, x1, y1, x2, y2, outline, fill=None):
+        cx = (x1 + x2) / 2.0
+        cy = (y1 + y2) / 2.0
+        rx = (x2 - x1) / 2.0
+        ry = (y2 - y1) / 2.0
+        if rx <= 0 or ry <= 0:
+            return
+        inner_rx = max(rx - 1.2, 0.0)
+        inner_ry = max(ry - 1.2, 0.0)
+        for y in range(int(y1) - 1, int(y2) + 2):
+            for x in range(int(x1) - 1, int(x2) + 2):
+                nx = (x - cx) / rx
+                ny = (y - cy) / ry
+                outer_val = nx * nx + ny * ny
+                if outer_val <= 1.05:
+                    if inner_rx > 0 and inner_ry > 0:
+                        inx = (x - cx) / inner_rx
+                        iny = (y - cy) / inner_ry
+                        is_inner = (inx * inx + iny * iny) < 1.0
+                    else:
+                        is_inner = False
+                    if not is_inner:
+                        self._put_pixel(img, x, y, outline)
+                    elif fill is not None:
+                        self._put_pixel(img, x, y, fill)
+
+    def create_point_icon(self):
+        img = self._new_image()
+        self._draw_ellipse(img, 7, 7, 13, 13, outline="#000000", fill="#000000")
+        return img
+
+    def create_line_icon(self):
+        img = self._new_image()
+        self._draw_line(img, 3, 15, 15, 3, "#000000", thickness=2)
+        return img
+
+    def create_rect_icon(self):
+        img = self._new_image()
+        self._draw_rect(img, 2, 4, 17, 15, outline="#000000")
+        return img
+
+    def create_ellipse_icon(self):
+        img = self._new_image()
+        self._draw_ellipse(img, 2, 4, 17, 15, outline="#000000", fill="#87CEEB")
+        return img
+
+    def create_clear_icon(self):
+        img = self._new_image()
+        self._draw_line(img, 4, 4, 14, 14, "#C0392B", thickness=2)
+        self._draw_line(img, 14, 4, 4, 14, "#C0392B", thickness=2)
+        return img
+
+
 class Toolbar(tk.Frame):
     ID_POINT = 101
     ID_LINE = 102
@@ -45,20 +146,25 @@ class Toolbar(tk.Frame):
         self.command_callback = command_callback
         self.buttons = {}
         self.tooltips = {}
+        self.icons = {}
         self.active_id = None
+        self.icon_drawer = IconDrawer(self)
         self._create_buttons()
 
     def _create_buttons(self):
         shape_items = [
-            (self.ID_POINT, "• Крапка", "Крапка"),
-            (self.ID_LINE, "╱ Лінія", "Лінія"),
-            (self.ID_RECT, "▭ Прямокутник", "Прямокутник"),
-            (self.ID_ELLIPSE, "◯ Еліпс", "Еліпс")
+            (self.ID_POINT, "Крапка", "Крапка", self.icon_drawer.create_point_icon),
+            (self.ID_LINE, "Лінія", "Лінія", self.icon_drawer.create_line_icon),
+            (self.ID_RECT, "Прямокутник", "Прямокутник", self.icon_drawer.create_rect_icon),
+            (self.ID_ELLIPSE, "Еліпс", "Еліпс", self.icon_drawer.create_ellipse_icon)
         ]
-        for tool_id, label_text, tip_text in shape_items:
+        for tool_id, label_text, tip_text, icon_builder in shape_items:
+            icon = icon_builder()
+            self.icons[tool_id] = icon
             btn = tk.Button(
-                self, text=label_text, relief=tk.FLAT, bg="#F0F0F0",
-                activebackground="#D0E4F5", padx=8, pady=4, font=("Segoe UI", 9),
+                self, image=icon, text=f" {label_text}", compound=tk.LEFT,
+                relief=tk.FLAT, bg="#F0F0F0", activebackground="#D0E4F5",
+                padx=8, pady=4, font=("Segoe UI", 9),
                 command=lambda tid=tool_id: self.on_notify(tid, self.BN_CLICKED)
             )
             btn.pack(side=tk.LEFT, padx=2, pady=2)
@@ -68,9 +174,12 @@ class Toolbar(tk.Frame):
         separator = tk.Frame(self, width=2, bd=1, relief=tk.SUNKEN, bg="#CCCCCC")
         separator.pack(side=tk.LEFT, fill=tk.Y, padx=6, pady=4)
 
+        clear_icon = self.icon_drawer.create_clear_icon()
+        self.icons[self.ID_CLEAR] = clear_icon
         clear_btn = tk.Button(
-            self, text="✕ Очистити", relief=tk.FLAT, bg="#F0F0F0",
-            activebackground="#F5D0D0", padx=8, pady=4, font=("Segoe UI", 9),
+            self, image=clear_icon, text=" Очистити", compound=tk.LEFT,
+            relief=tk.FLAT, bg="#F0F0F0", activebackground="#F5D0D0",
+            padx=8, pady=4, font=("Segoe UI", 9),
             command=lambda: self.on_notify(self.ID_CLEAR, self.BN_CLICKED)
         )
         clear_btn.pack(side=tk.LEFT, padx=2, pady=2)
